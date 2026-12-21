@@ -1,0 +1,610 @@
+---
+title: "U.S. State Policies and Birth Outcomes"
+author: "Lily Penniman and Nima Dahir"
+output:
+  flexdashboard::flex_dashboard:
+    vertical_layout: scroll
+runtime: shiny
+---
+```{css}
+/* Main navigation bar */
+.navbar {
+  background-color: #701F3D !important;
+  border: none !important;
+}
+
+/* Dashboard title */
+.navbar .navbar-brand {
+  color: white !important;
+  font-weight: bold;
+}
+
+/* Keep tabs visible across the top */
+.navbar-collapse {
+  display: block !important;
+  border: none !important;
+}
+
+.navbar-nav {
+  float: left !important;
+}
+
+.navbar-nav > li {
+  float: left !important;
+}
+
+.navbar-nav > li > a {
+  color: white !important;
+  padding: 15px 18px !important;
+}
+
+/* Active tab and hover */
+.navbar-nav > li > a:hover,
+.navbar-nav > .active > a {
+  background-color: #B84A70 !important;
+  color: white !important;
+}
+
+/* Hide hamburger menu */
+.navbar-toggle {
+  display: none !important;
+}
+
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, include=FALSE}
+library(sf)
+library(tidyverse)
+library(leaflet)
+library(viridis)
+library(maps)
+library(htmltools)
+library(ggridges)
+library(shiny)
+```
+
+```{r, include=FALSE}
+abortion_data1 <- read_csv("abortion_data1.csv")
+```
+
+# About
+
+## Column {data-width = 1400}
+
+**Background Information:**
+
+Reproductive health policies vary widely across the United States, shaping the resources and services available to individuals depending on where they live. Differences in abortion access, contraception, and sex education can influence access to reproductive healthcare and contribute to different health outcomes across states.
+
+In this project, we explored how state reproductive health policies relate to abortion rates, maternal mortality, and teen birth rates. Using data from all 50 states, we examined recent abortion and birth data alongside state reproductive health policies and maternal health measures. This allowed us to explore patterns and differences across the country and better understand how policy decisions may be connected to reproductive health outcomes.
+
+Our goal is to highlight differences between states, explore potential relationships between policies and health outcomes, and provide a broader look at the reproductive health landscape in the United States!
+
+**What We Explored:**
+
+Our analysis focused on four main questions:
+
+- How do abortion laws effect abortion rates within states?
+- How are abortion rates and abortion laws related to maternal mortality?
+- How do sex education, contraception policies, and abortion laws relate to teen birth rates?
+- How do reproductive health policies differ across regions?
+
+**Data & Methodology:**
+
+We collected state-level data from the **Kaiser Family Foundation (KFF)** and the **Guttmacher Institute**. This data was collected from 2022-2026. We cleaned and combined the datasets using R and created interactive visualizations with `tidyverse`, `ggplot2`, `leaflet`, and `ggridges`.
+
+**What You Can Explore:**
+
+- **Abortion Rate:** Compare abortion rates across states and regions.
+- **Maternal Death:** Explore patterns between abortion rates, restrictions, and maternal mortality.
+- **Teen Birth:** Examine teen birth rates alongside contraception and sex education policies.
+- **Legal Status:** Explore abortion laws across the United States with an interactive map.
+
+You are able to use the charts, maps, and filters to explore the data and compare states!
+
+**Limitations:**
+
+Our analysis used state-level data, which cannot capture individual experiences or differences within states. Health outcomes are also influenced by factors beyond policy, including socioeconomic conditions, healthcare access, and education. Since datasets may use different reporting years, comparisons should be interpreted with caution. Our findings show associations, not proof of causation. Additionally, while we used the most recent data for each variable, not all variables were collected in the same year, making some causations between variables difficult to prove.
+
+
+## Column {data-width = 500}
+
+```{=html}
+<img src="Female_symbol_(bold,_color).svg.webp"
+     width="250"
+     style="float: right; margin-left: 20px; margin-right: 0;">
+```
+
+# Legal Status
+
+### Map
+
+```{r echo=FALSE}
+leafletOutput("abortion_map", height = "600px")
+
+output$abortion_map <- renderLeaflet({
+
+  states_sf <- sf::read_sf(
+    "https://rstudio.github.io/leaflet/json/us-states.geojson"
+  ) |>
+    mutate(
+      state_clean = str_to_lower(
+        str_remove_all(name, "[^a-z]")
+      )
+    )
+
+  abortion_data_clean <- abortion_data1 |>
+    mutate(
+      state_clean = str_to_lower(
+        str_remove_all(state, "[^a-z]")
+      )
+    )
+
+  abortion_map <- states_sf |>
+    left_join(abortion_data_clean, by = "state_clean")
+  
+abortion_colors <- colorFactor(
+  palette = colorRampPalette(c(
+    "#FCE4EC",
+    "#F8BBD0",
+    "#E88BAA",
+    "#B84A70",
+    "#701F3D"
+  ))(9),
+
+  levels = c(
+    "No gestational limit",
+    "Fetal viability",
+    "3rd trimester",
+    "24 week LMP",
+    "22 week LMP",
+    "18 week LMP",
+    "12 week LMP",
+    "6 week LMP",
+    "Abortion banned"
+  ),
+
+  na.color = "#D9D9D9"
+)
+  labels <- sprintf(
+    "<strong>%s</strong><br/>
+     Abortion Legal Status: %s<br/>
+     Abortion Rate: %s",
+
+    abortion_map$name,
+
+    ifelse(
+      is.na(abortion_map$legal_status_abortion),
+      "Data unavailable",
+      abortion_map$legal_status_abortion
+    ),
+
+    ifelse(
+      is.na(abortion_map$abortion_rate_2025),
+      "Data unavailable",
+      round(abortion_map$abortion_rate_2025, 3)
+    )
+  ) |>
+    lapply(htmltools::HTML)
+
+  leaflet(abortion_map) |>
+    addProviderTiles("Esri.WorldGrayCanvas") |>
+    setView(
+      lng = -96,
+      lat = 37.8,
+      zoom = 4
+    ) |>
+    addPolygons(
+      fillColor = ~abortion_colors(legal_status_abortion),
+      weight = 1.5,
+      opacity = 1,
+      color = "white",
+      fillOpacity = 0.85,
+
+      highlightOptions = highlightOptions(
+        weight = 3,
+        color = "#701F3D",
+        bringToFront = TRUE
+      ),
+
+      label = labels
+    ) |>
+    addLegend(
+      position = "bottomright",
+      pal = abortion_colors,
+      values = ~legal_status_abortion,
+      title = "Abortion Legal Status",
+      opacity = 0.85
+    )
+
+})
+```
+
+### Understanding the Map
+
+This interactive map shows how abortion legal status differs across the 50 states. Each state is shaded according to its legal status, allowing us to see where abortion is banned, where states have gestational restrictions, and where abortion is generally permitted until fetal viability or has no gestational limit.
+
+The map uses the Legal Status of Abortion variable collected from the Kaiser Family Foundation (KFF). This variable includes several different legal categories, such as Abortion banned, 6 week LMP, 12 week LMP, 18 week LMP, 22 week LMP, 24 week LMP, 3rd trimester, Fetal viability, and No gestational limit. LMP stands for last menstrual period and is used to measure the timing of pregnancy for gestational restrictions.
+
+Looking at the map, we can see that abortion bans are concentrated in several Southern and central states, while many states in the Northeast and along the West Coast have fewer gestational restrictions. The map also shows that policies can differ significantly between neighboring states. For example, Minnesota has no gestational limit in the dataset, while Wisconsin has a 22-week limit. This makes it clear that reproductive healthcare policies can change significantly depending on state borders.
+
+Users can hover over each state to see its name and exact abortion legal status. States with different legal categories are represented by different colors, making it easier to compare policies across the country. Lighter shades represent states with fewer restrictions, while darker shades represent states with more restrictive abortion laws. States with unavailable information are shown in gray.
+
+Overall, the map shows that there is considerable variation in abortion laws across the United States!
+
+
+# Abortion Rate
+
+## Inputs {.sidebar}
+
+```{r, echo=FALSE}
+titlePanel("Region Shown")
+
+inputPanel(
+  selectInput(
+    "z", 
+    label = "Region",
+    choices = c(
+      "Entire United States" = "All",
+      "Northeast" = "Northeast",
+      "Midwest" = "Midwest",
+      "South" = "South",
+      "West" = "West"
+    )
+  )
+)
+```
+
+## Column
+
+### Interacting with the Bar Chart
+
+This bar chart displays the abortion percentage for each state, with colors representing the state's abortion laws. The plot is interactive, which allows you to select individual U.S. regions and examine state-level differences more closely.
+
+### Bar Chart
+
+```{r, echo = FALSE}
+renderPlot({
+  abortion_data1|> 
+    mutate(legal_status_abortion = factor(
+  legal_status_abortion,
+  levels = c(
+    "No gestational limit",
+    "Fetal viability",
+    "3rd trimester",
+    "24 week LMP",
+    "22 week LMP",
+    "18 week LMP",
+    "12 week LMP",
+    "6 week LMP",
+    "Abortion banned"
+  )
+))|>
+    filter(!state %in% c("New Jersey", "Maryland", "New Hampshire", "California")) |> 
+   filter(input$z == "All" | region == input$z)|>
+    ggplot(aes(x = reorder(state, abortion_rate_2025), y = abortion_rate_2025, fill = legal_status_abortion)) +
+    geom_col() +
+    scale_fill_manual(values = c(
+  "No gestational limit" = "#FCE4EC",
+  "Fetal viability" = "#F8BBD0",
+  "3rd trimester" = "#F4A6C1",
+  "24 week LMP" = "#E88BAA",
+  "22 week LMP" = "#D87599",
+  "18 week LMP" = "#C45D83",
+  "12 week LMP" = "#B84A70",
+  "6 week LMP" = "#963B5D",
+  "Abortion banned" = "#701F3D"
+)) +
+    coord_flip() +
+    labs(
+      x = "State",
+      y = "Abortion Rate",
+      title = "Abortion Rate by State 2025",
+      color = "Abortion Law 2026"
+    )
+})
+```
+
+### Understanding the Bar Chart
+
+Across the United States, New Mexico has the highest abortion percentage at nearly 45%. One possible explanation for this is that New Mexico has no gestational limit on abortion, and since it is so close to many states with strict abortion laws, such as Texas, residents from these other states travel to New Mexico for abortions.
+
+Idaho has the lowest abortion percentage in the United States, at just under 5%. Generally, states with full abortion bans tend to have lower abortion percentages. However, these states are not all at 0% because there are exceptions to abortion laws such as rape or incest. Additionally, residents may access abortion medication through telehealth providers in other states. For example, Mississippi has a full abortion ban but an abortion percentage of approximately 15% however, all recorded abortions in Mississippi were through telehealth appointments.
+
+Darker bars seem to be concentrated in the lower half of the graph, showing that the states with more restrictive abortion laws tend to have lower abortion rates
+
+When looking at the regions, New York has the highest abortion percentage in the Northeast, Illinois in the Midwest, Virginia in the South, and New Mexico in the West. Additionally, looking at the concentration of colors between the regions can help show how restrictive their abortion laws are- for example, the South is made up of darker colored bars, while the Northeast has lighter colored bars, indicating that the South has more restrictive laws and the northeast has less restrictive laws.
+
+Note: Abortion data is from 2025, while abortion law categories are from 2026. Because these datasets represent different time periods, the graph does not demonstrate the direct effect of 2026 abortion laws on 2025 abortion percentages. However, state laws stayed fairly similar between these two years, so this is still a good way to compare the two variables.
+
+## Column
+
+### Explaining Variables
+
+**Abortion Rate**: The abortion rate represents the number of abortions performed in a state divided by the total number of recorded abortions and births in that state. In other words, it estimates the percentage of pregnancies that resulted in abortion rather than a live birth. Abortions are counted in the state where they are provided, regardless of whether the patient is a resident of that state. This measure does not include miscarriages.  
+**State**: This plot includes 47 states, excluding New Jersey, Maryland, New Hampshire, and California, which had no available abortion data from 2025
+**Abortion Law**: This shows which of the 9 different abortion law categories the state falls under.
+
+### Density Plot
+
+This is a density plot comparing the distribution of abortion rates between the four geographic regions of the United States: Northeast, Midwest, South, and West.
+
+```{r, echo = FALSE}
+renderPlot({abortion_data1|>
+  ggplot(aes(x = abortion_rate_2025, 
+             y = reorder(region, abortion_rate_2025, FUN = median),
+             fill = region)) +
+    geom_density_ridges(alpha = 0.7) +
+    scale_fill_manual(values = c(
+      "Northeast" = "#701F3D",
+      "Midwest" = "#FCE4EC",
+      "South" = "#F8BBD0",
+      "West" = "#B84A70"
+    )) +
+    labs(
+      title = "Abortion Rate Distribution by Region",
+      x = "Abortion Rate",
+      y = "Region",
+      fill = "Region"
+    )
+}, height = 600)
+```
+
+### Understanding the Density Plot
+
+The Northeast region is concentrated at the highest abortion rate while the South is concentrated at the lowest abortion rate. This pattern may reflect differences in abortion laws across regions, as Southern states generally have more restrictive abortion laws, while Northeastern states tend to have fewer restrictions. Overall, the plot suggests a possible geographic pattern in abortion percentages.
+
+# Maternal Death
+
+## Inputs {.sidebar}
+
+```{r, echo=FALSE}
+inputPanel(
+  strong("First graph:"),
+
+  sliderInput(
+    "size",
+    label = "Point size",
+    min = 0.2, max = 2,
+    value = 0.9, step = 0.1
+  ),
+
+  sliderInput(
+    "alpha",
+    label = "Point transparency",
+    min = 0.01, max = 1,
+    value = 0.4, step = 0.1
+  ),
+
+  checkboxInput(
+    "type_check6",
+    "Include Abortion Restriction Category",
+    value = FALSE
+  ),
+
+  strong("Second graph:"),
+
+  selectInput(
+    "y",
+    label = "Choose Abortion Restriction Category",
+    choices = c(
+      "Banned",
+      "Limited",
+      "Viability or no limit"
+    )
+  )
+)
+```
+
+## Column
+
+### Commentary
+
+Maternal mortality is an important measure of reproductive and maternal healthcare because it tracks deaths related to pregnancy, childbirth, and complications during or after pregnancy. Differences in maternal mortality rates across states can highlight potential gaps in healthcare access and quality of care. In this section, we explore how maternal mortality varies across the United States and whether patterns appear when comparing it with abortion rates and state abortion laws.
+
+The scatterplot compares abortion rates with maternal mortality across states, while the histogram shows how maternal mortality rates are distributed within each abortion law category. Together, these visualizations help us explore patterns in maternal health across states. However, maternal mortality is influenced by many factors, including healthcare access, socioeconomic conditions, and quality of medical care. Our findings show associations rather than proof that abortion laws directly cause differences in maternal mortality.
+
+One noticeable pattern is that states in the Banned category generally have higher maternal mortality rates than states in the other categories. The average rate is approximately 32.9 deaths per 100,000 live births in the Banned category, compared with 23.1 in the Limited category and 19.8 in the Viability or no limit category. Although these differences suggest an association between more restrictive abortion laws and higher maternal mortality in our dataset, individual states still vary within each group.
+
+
+### Scatterplot {data-height=700}
+
+This scatterplot compares abortion rates and maternal mortality rates across states. The x-axis represents the abortion rate. The y-axis represents maternal mortality per 100,000 live births. Each point represents one state, allowing us to explore whether states with higher abortion rates also tend to have higher or lower maternal mortality rates.
+
+```{r, echo = FALSE}
+renderPlot({
+
+  ggplot(abortion_data1, aes(
+    x = abortion_rate_2022,
+    y = maternal_mortality,
+    color = if (input$type_check6) abortion_law_category else NULL
+  )) +
+
+    geom_jitter(
+      size = input$size,
+      alpha = input$alpha
+    ) +
+
+    scale_color_manual(
+      values = c(
+        "Banned" = "#701F3D",
+        "Limited" = "#B84A70",
+        "Viability or no limit" = "#F8BBD0"
+      )
+    ) +
+
+    geom_smooth(
+      method = "lm",
+      se = FALSE,
+      color = "black"
+    ) +
+
+    labs(
+      title = "Abortion Rates vs. Maternal Mortality",
+      x = "Abortion Rate (2022)",
+      y = "Maternal Deaths per 100,000 Live Births",
+      color = "Abortion Law Category"
+    ) +
+
+    theme_minimal() +
+    theme(
+      legend.position = "bottom"
+    )
+
+}, height = 500)
+```
+
+### Understanding the Scatterplot
+
+The overall scatterplot shows a general downward trend, suggesting that states with higher abortion rates tend to have lower maternal mortality rates in this dataset. However, the points are spread out, showing that this relationship is not consistent across every state. Maternal health is influenced by many factors beyond abortion rates.
+
+Several states in the Banned category have higher maternal mortality rates, including Tennessee at 41.1, Mississippi at 39.1, and Alabama at 38.6 deaths per 100,000 live births. In comparison, California and Minnesota, both in the Viability or no limit category, have lower rates of 10.5 and 12.3, respectively.
+
+Overall, the scatterplot shows differences in maternal mortality across states with different abortion laws. However, it does not establish that abortion restrictions directly cause these differences.
+
+## Column
+
+### Explaining Variables
+
+**Abortion rate**: The number of abortions performed in a state divided by the total number of recorded abortions and births in that state.   
+**Maternal mortality**: Maternal deaths per 100,000 live births.   
+**Abortion restriction category**: Abortion laws are grouped into three categories: states with a full abortion ban, states where abortion is allowed but restricted by gestational limits, and states where abortion is allowed up to fetal viability or without a gestational limit.
+
+### Interacting with the graphs
+When the checkbox is selected, states in the scatterplot are colored by abortion law category: Banned, Limited, or Viability or no limit. The interactive controls allow users to adjust point size and transparency, making individual states easier to see when points overlap. The dropdown menu allows users to switch between the three abortion law categories and compare their distributions using the histogram.
+
+### Histogram {data-height=400}
+
+This histogram shows how maternal mortality rates are distributed among states within a selected abortion law category.The x-axis represents maternal deaths per 100,000 live births, while the y-axis shows the number of states within each range. Each bar groups states with similar rates, helping us see where states are concentrated and how much variation exists within each category.
+
+```{r, echo = FALSE}
+renderPlot({abortion_data1|>
+    filter(abortion_law_category == input$y)|>
+    filter(!is.na(maternal_mortality))|>
+        ggplot(aes(
+    x = maternal_mortality)
+  ) +
+  geom_histogram(
+    bins = 6,
+    fill = "#B84A70",
+    color = "#F8BBD0"
+  ) +
+  labs(
+    title = "Distribution of Maternal Mortality Rates",
+    x = "Maternal Deaths per 100,000 Live Births",
+    y = "Number of States"
+  ) +
+  theme_minimal()
+},height = 400)
+```
+
+
+### Understanding the Histogram
+
+Unlike the scatterplot, which compares abortion rates and maternal mortality, this graph focuses on how maternal mortality varies between states with different abortion restrictions.
+
+One noticeable finding is that states in the Banned category generally have higher maternal mortality rates. This group has an average rate of approximately 32.9 deaths per 100,000 live births, with rates ranging from 20.0 to 41.1. Tennessee has the highest rate at 41.1, followed by Mississippi at 39.1 and Alabama at 38.6.
+
+The Limited category has a lower average rate of approximately 23.1 deaths per 100,000 live births, although there is still variation between states. Wisconsin has one of the lowest rates at 13.2, while Virginia has one of the highest at 32.7. This shows that states with similar abortion restrictions can still have different maternal health outcomes.
+
+States in the Viability or no limit category have the lowest average rate, at approximately 19.8 deaths per 100,000 live births. California has a rate of 10.5, followed by Minnesota at 12.3 and Connecticut at 15.6. However, Arizona has a higher rate of 30.0, showing that outcomes still vary within this category.
+
+Overall, the histogram shows that states in the Banned category tend to have higher maternal mortality rates than states in the other categories. However, there is overlap between the groups, and abortion laws alone cannot explain these differences. Other factors, including healthcare access and socioeconomic conditions, may also influence maternal health outcomes.
+
+
+# Teen Birth
+
+## Inputs {.sidebar}
+
+```{r, echo=FALSE}
+titlePanel("Predictors of Teen Birth rate")
+
+inputPanel(
+  selectInput(
+    "x", 
+    label = "x-axis variable:",
+    choices = c(
+      "Can Minors consent" = "minors_contraception",
+      "Law category" = "abortion_law_category",
+      "Sex Education Policy" = "sex_ed_contraception"
+    )
+  )
+)
+```
+
+## Row
+
+### Explaining Variables
+The first predictor is whether minors can legally consent to contraceptive services without parental permission. The first level is yes, all minors can consent. The second level is certain minors can consent, which often means that there is an age restriction, or minors are required to have a referral to obtain birth control. The third level is no laws on restrictions. The fourth level is no, minors cannot consent.
+
+The second predictor is abortion law category. For this comparison, abortion laws are grouped into three categories: states with a full abortion ban, states where abortion is allowed but restricted by gestational limits, and states where abortion is allowed up to fetal viability or without a gestational limit. 
+
+The  third predictor is whether states are required to include a unit on contraception in their sex education curriculum, with the levels yes or no.
+
+
+### Interacting with this Plot
+
+This is an interactive box plot allowing you to toggle between and compare three different potential predictors of teen birth rate: Contraception Rules for Minors, Abortion Laws, and Sex-Ed Requirements
+
+### Box Plot
+
+```{r, echo = FALSE}
+renderPlot({
+  ggplot(abortion_data1, aes(
+    x = reorder(.data[[input$x]],
+                teen_birth_rate, FUN = median),
+    y = teen_birth_rate
+  )) +
+  geom_boxplot(fill = "#B84A70") +
+    coord_flip() +
+scale_x_discrete(labels = c(
+  "Certain minors can consent" = "Certain Minors",
+  "Yes" = "Yes",
+  "No" = "No",
+  "No laws allowing or prohibiting minors to consent" = "No Laws")) +
+  labs(x = ifelse(
+  input$x == "minors_contraception",
+  "Can Minors Legally Consent to Contraception",
+  ifelse(
+    input$x == "abortion_law_category",
+    "Abortion Law Category",
+    "Is Sex-Ed Required to Include Contraception"
+  )
+), y = "Teen Birth Rate", title = "Exploring 3 Predictors of Teen Birth Rate")
+})
+```
+
+### Contraception as a Predictor
+
+The results show that states where all minors can legally consent to contraception have the lowest median teen birth rate. This may be because minors in these states face fewer legal barriers when trying to access birth control. States in which only certain minors can consent have the second lowest median teen birth rate. States where there are no laws regarding minors consent to contraception have the second highest median teen birth rate but have a fairly low lower quartile. This suggests that while some states in this category have relatively low teen birth rates, others have much higher rates, resulting in a higher median. The variation may reflect differences in how healthcare providers interpret consent laws, as well as differences in access to contraceptive services across states. Finally, states where minors cannot independently consent to contraceptive services have the highest median teen birth rate. Without the ability to consent independently, teenagers may face additional barriers to accessing birth control, such as needing parental permission. Overall, the results suggest that states with fewer legal barriers to obtaining contraception tend to have lower median teen birth rates.
+
+### Abortion Law as a Predictor
+
+Results show that states where abortion is allowed with few to no restrictions have the lowest median teen birth rate, states with gestational restrictions have the next-lowest median, and states with full abortion bans have the highest median teen birth rate. This suggests that states with more restrictive abortion laws tend to have higher teen birth rates, potentially because teenagers in these states face greater barriers to reproductive healthcare and fewer options when experiencing an unintended pregnancy.
+
+### Sex-Ed as a predictor
+
+Results show that states where it is required have a lower median teen birth rate that states where it is not required. However, states that require contraception education also have greater variability in teen birth rates. Additionally, the upper quartile is higher for states that require contraception education, meaning that a larger portion of these states have relatively high teen birth rates despite having a lower median. This suggests that requiring contraception education may be associated with lower teen birth rates, but the relationship is not consistent across all states.
+
+### Note:
+
+Teen birth rate data are from 2024, data on minors' consent to contraception and sex education requirements are from 2025, and abortion law categories are from 2026. Although most of these laws and regulations did not change significantly during this three-year period, it is important to recognize that the data do not all represent the same year. Therefore, the relationships shown in these graphs may not perfectly reflect the laws and policies that were in effect when the teen birth rates were recorded.
+
+
+# Conclusion
+
+Throughout this project, we explored how reproductive health policies differ across the United States and how they relate to abortion rates, maternal mortality, and teen birth rates. Using data from the Kaiser Family Foundation (KFF) and the Guttmacher Institute, we compared policies and health outcomes across all 50 states.
+
+Our findings showed several patterns across the country. States with more restrictive abortion laws generally had lower abortion percentages and higher maternal mortality rates. We also found that states with fewer restrictions on minors accessing contraception and requirements for contraception education tended to have lower teen birth rates. Additionally, our map showed clear regional differences in abortion laws, with many Southern and central states having more restrictions than states in the Northeast and along the West Coast.
+
+Overall, our findings suggest that reproductive health policies may be connected to differences in health outcomes across states. However, these relationships are complex, and factors such as healthcare access, socioeconomic conditions, and education may also influence the results. Since our data comes from different reporting years and is measured at the state level, we cannot establish that specific policies directly cause particular outcomes.
+
+This project helped us better understand how reproductive healthcare varies across the United States and the ways that state policies may relate to access to healthcare and reproductive health outcomes.
+
+**Data Sources:**
+
+- [Kaiser Family Foundation](https://www.kff.org/state-health-facts/)
+- [Guttmacher Institute](https://www.guttmacher.org/monthly-abortion-provision-study)
