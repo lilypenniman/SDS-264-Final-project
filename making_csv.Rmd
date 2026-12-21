@@ -1,0 +1,200 @@
+---
+title: "Making_dataset"
+author: "lily and nima"
+date: "2026-12-21"
+output: html_document
+---
+```{r}
+library(tidyverse)
+library(rvest)
+library(purrr)
+library(glue)
+library(lubridate)
+```
+
+```{r, include=FALSE}
+# State legal status
+session2 <- bow("https://www.kff.org/state-health-policy-data/state-indicator/state-requirements-for-the-provision-of-medication-abortion/?currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D", force = TRUE)
+
+result <- scrape(session2) |>
+  html_nodes(css = "table") |>
+  html_table(header = TRUE, fill = TRUE)
+
+abortion_legal_status <- result[[1]]
+
+
+# Maternal mortality rate
+session4 <- bow("https://www.kff.org/state-health-policy-data/state-indicator/maternal-deaths-and-mortality-rates-per-100000-live-births/?currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D", force = TRUE)
+
+result <- scrape(session4) |>
+  html_nodes(css = "table") |>
+  html_table(header = TRUE, fill = TRUE)
+
+maternal_mortality_rate <- result[[1]]
+
+
+# Number of births 2025
+session5 <- bow("https://www.kff.org/state-health-policy-data/state-indicator/number-of-births/?currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D", force = TRUE)
+
+result <- scrape(session5) |>
+  html_nodes(css = "table") |>
+  html_table(header = TRUE, fill = TRUE)
+
+number_of_births_2025 <- result[[1]]|>
+   rename(number_births_2025 = `Number of Births`)
+
+# Number of births 2022
+session12 <- bow("https://www.kff.org/state-health-policy-data/state-indicator/number-of-births/?currentTimeframe=3&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D", force = TRUE)
+
+result <- scrape(session12) |>
+  html_nodes(css = "table") |>
+  html_table(header = TRUE, fill = TRUE)
+
+number_of_births_2022 <- result[[4]]|>
+   rename(number_births_2022 = `Number of Births`)
+
+
+# Teen birth rate
+session7 <- bow("https://www.kff.org/state-health-policy-data/state-indicator/teen-birth-rate-per-1000/?currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D", force = TRUE)
+
+result <- scrape(session7) |>
+  html_nodes(css = "table") |>
+  html_table(header = TRUE, fill = TRUE)
+
+teen_birth_rate <- result[[1]]
+
+
+# Minors' consent to contraceptives
+session9 <- bow("https://www.kff.org/state-health-policy-data/state-indicator/minors-authority-to-consent-to-contraceptive-services/?currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D", force = TRUE)
+
+result <- scrape(session9) |>
+  html_nodes(css = "table") |>
+  html_table(header = TRUE, fill = TRUE)
+
+minors_contraceptive_consent <- result[[1]]
+
+# Sex education mandates
+session10 <- bow("https://www.kff.org/hiv-aids/state-indicator/sexhiv-education-policy/?currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D", force = TRUE)
+
+result <- scrape(session10) |>
+  html_nodes(css = "table") |>
+  html_table(header = TRUE, fill = TRUE)
+
+sex_education_policy <- result[[1]]
+sex_education_policy
+
+# Number Abortions 2022
+session11 <- bow("https://www.kff.org/state-health-policy-data/state-indicator/number-of-abortions/?currentTimeframe=0&sortModel=%7B%22colId%22:%22Location%22,%22sort%22:%22asc%22%7D", force = TRUE)
+
+result <- scrape(session11) |>
+  html_nodes(css = "table") |>
+  html_table(header = TRUE, fill = TRUE)
+
+abortions_2022 <- result[[1]]
+abortions_2022
+
+```
+
+```{r, include=FALSE}
+birth_data <- read_csv("abortion.csv")
+abortions_2025 <- birth_data|>
+  filter(str_detect(month, "^2025"),
+         nchar(state) == 2) |>
+  group_by(state) |>
+  summarise(total_abortions = sum(median, na.rm = TRUE))
+
+abortions_2025 <- abortions_2025 |>
+  filter(state %in% state.abb) |>
+  mutate(state = state.name[match(state, state.abb)])
+
+abortions_2025 <- abortions_2025 |>
+  rename(Location = state)
+```
+
+```{r, include=FALSE}
+abortion_data <- list(
+  abortion_legal_status,
+  maternal_mortality_rate,
+  number_of_births_2022,
+  number_of_births_2025,
+  teen_birth_rate,
+  minors_contraceptive_consent,
+  sex_education_policy,
+  abortions_2025,
+  abortions_2022
+  
+) |>
+  reduce(full_join, by = "Location") |>
+  rename(state = Location) |>
+  filter(!state %in% c(
+    "United States",
+    "American Samoa",
+    "Guam",
+    "Puerto Rico",
+    "Northern Mariana Islands",
+    "Virgin Islands",
+    "District of Columbia"
+  ))
+
+```
+
+```{r, include=FALSE}
+abortion_data1 <- abortion_data|>
+  rename(number_deaths = `Number of Deaths`)|>
+  rename(number_abortions_2025 = total_abortions)|>
+  rename(number_abortions_2022 = `Number of Abortions`)|>
+  rename(teen_birth_rate = `Teen Birth Rate per 1,000 Women Ages 15-19`)|>
+  rename(legal_status_abortion = `Legal Status of Abortion`)|>
+  rename(maternal_mortality = `Maternal Mortality Rate per 100,000 Live Births`)|>
+  rename(minors_contraception = `Do States Explicitly Allow Minors to Consent to Contraceptive Services?`)|>
+  rename(sex_ed_contraception = `Must Include Contraception`)|>
+  mutate(maternal_mortality = parse_number(maternal_mortality))|>
+  mutate(number_pregnancies_2025 = number_births_2025 + number_abortions_2025)|>
+  mutate(abortion_rate_2025 = number_abortions_2025/number_pregnancies_2025)|>
+  mutate(number_abortions_2022 = parse_number(number_abortions_2022))|>
+  mutate(number_births_2022 = parse_number(number_births_2022))|>
+  mutate(number_pregnancies_2022 = number_births_2022 + number_abortions_2022)|>
+  mutate(abortion_rate_2022 = number_abortions_2022/number_pregnancies_2022)|>
+  mutate(
+    abortion_allowed = fct_other(
+      legal_status_abortion,
+      keep = "Abortion banned",
+      other_level = "Yes"
+    ),
+    abortion_allowed = fct_recode(abortion_allowed, "No" = "Abortion banned")
+  )|>
+  mutate(
+  abortion_law_category = fct_collapse(
+    legal_status_abortion,
+    "Banned" = "Abortion banned",
+    "Limited" = c("6 week LMP", "12 week LMP", "22 week LMP", "18 week LMP", "3rd trimester", "24 week LMP"),
+    "Viability or no limit" = c("Fetal viability", "No gestational limit")
+  )
+)
+```
+
+```{r, include=FALSE}
+abortion_data1 <- abortion_data1 |>
+  mutate(region = fct_collapse(state,
+    Northeast = c("Connecticut", "Maine", "Massachusetts", "New Hampshire",
+                  "Rhode Island", "Vermont", "New Jersey", "New York",
+                  "Pennsylvania"),
+
+    Midwest = c("Illinois", "Indiana", "Michigan", "Ohio", "Wisconsin",
+                "Iowa", "Kansas", "Minnesota", "Missouri", "Nebraska",
+                "North Dakota", "South Dakota"),
+
+    South = c("Delaware", "Florida", "Georgia", "Maryland", "North Carolina",
+              "South Carolina", "Virginia", "West Virginia", "Alabama",
+              "Kentucky", "Mississippi", "Tennessee", "Arkansas", "Louisiana",
+              "Oklahoma", "Texas"),
+
+    West = c("Arizona", "Colorado", "Idaho", "Montana", "Nevada",
+             "New Mexico", "Utah", "Wyoming", "Alaska", "California",
+             "Hawaii", "Oregon", "Washington")
+  ))
+```
+
+```{r}
+write_csv(abortion_data1, "abortion_data1.csv")
+```
