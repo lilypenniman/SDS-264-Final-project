@@ -65,6 +65,7 @@ library(maps)
 library(htmltools)
 library(ggridges)
 library(shiny)
+library(plotly)
 ```
 
 ```{r, include=FALSE}
@@ -410,17 +411,22 @@ The scatterplot compares abortion rates with maternal mortality across states, w
 One noticeable pattern is that states in the Banned category generally have higher maternal mortality rates than states in the other categories. The average rate is approximately 32.9 deaths per 100,000 live births in the Banned category, compared with 23.1 in the Limited category and 19.8 in the Viability or no limit category. Although these differences suggest an association between more restrictive abortion laws and higher maternal mortality in our dataset, individual states still vary within each group.
 
 
-### Scatterplot {data-height=700}
+### Scatterplot {data-height=800}
 
 This scatterplot compares abortion rates and maternal mortality rates across states. The x-axis represents the abortion rate. The y-axis represents maternal mortality per 100,000 live births. Each point represents one state, allowing us to explore whether states with higher abortion rates also tend to have higher or lower maternal mortality rates.
 
 ```{r, echo = FALSE}
-renderPlot({
+renderPlotly({
 
-  ggplot(abortion_data1, aes(
+  p <- ggplot(abortion_data1, aes(
     x = abortion_rate_2022,
     y = maternal_mortality,
-    color = if (input$type_check6) abortion_law_category else NULL
+    color = if (input$type_check6) abortion_law_category else NULL,
+    text = paste(
+      "State:", state,
+      "<br>Abortion Rate:", round(abortion_rate_2022, 2),
+      "<br>Maternal Mortality:", maternal_mortality
+    )
   )) +
 
     geom_jitter(
@@ -437,10 +443,12 @@ renderPlot({
     ) +
 
     geom_smooth(
-      method = "lm",
-      se = FALSE,
-      color = "black"
-    ) +
+  aes(group = 1),
+  method = "lm",
+  se = FALSE,
+  color = "black",
+  linewidth = 0.5
+) +
 
     labs(
       title = "Abortion Rates vs. Maternal Mortality",
@@ -454,7 +462,14 @@ renderPlot({
       legend.position = "bottom"
     )
 
-}, height = 500)
+  ggplotly(p, tooltip = "text")%>%
+  layout(
+    autosize = TRUE,
+    height = 600,
+    margin = list(b = 100, t = 60)
+  )
+
+})
 ```
 
 ### Understanding the Scatterplot
@@ -608,3 +623,5 @@ This project helped us better understand how reproductive healthcare varies acro
 
 - [Kaiser Family Foundation](https://www.kff.org/state-health-facts/)
 - [Guttmacher Institute](https://www.guttmacher.org/monthly-abortion-provision-study)
+
+View our code [here](https://github.com/lilypenniman/SDS-264-Final-project)
